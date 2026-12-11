@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>The Soul Co · Fulfillzy → Shopify sync</title><style>
+:root{--bg:#faf9f7;--card:#fff;--ink:#1f1d1a;--muted:#6f6a63;--line:#e8e4de;--ok:#1f8a4c;--warn:#b7791f;--bad:#c0392b;--accent:#574bf7}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:960px;margin:0 auto;padding:32px 20px 64px}
+header h1{font-size:26px;margin:0 0 4px}header p{margin:0;color:var(--muted)}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-top:20px}
+h2{font-size:18px;margin:0 0 12px}h3{font-size:15px;margin:22px 0 8px}h4{font-size:13px;margin:14px 0 4px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.meta{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;color:var(--muted)}
+.badge{color:#fff;border-radius:999px;padding:2px 10px;font-weight:600;font-size:13px}.badge.ok{background:var(--ok)}.badge.warn{background:var(--warn)}.badge.bad{background:var(--bad)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+.counts{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0}.counts div{border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-width:110px;color:var(--muted);font-size:13px}.counts b{display:block;font-size:22px;color:var(--ink)}
+ul{margin:4px 0 0;padding-left:20px}li{margin:2px 0}.muted{color:var(--muted)}.error{color:var(--bad);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+code{background:#f1eee9;padding:1px 5px;border-radius:4px;font-size:13px}ol li,ul.doc li{margin:6px 0}
+.table-wrap{overflow-x:auto}footer{color:var(--muted);font-size:13px;margin-top:24px}
+</style></head>
+<body><main>
+<header><h1>Fulfillzy → Shopify sync</h1>
+<p>The Soul Co · keeps Shopify fulfillments, tracking links and delivery statuses in line with Fulfillzy (Purple Drone).</p></header>
+
+<section><h2>Last run</h2><p class="muted">No runs recorded yet.</p></section>
+
+<section><h2>Recent runs</h2><div class="table-wrap"><p class="muted">No runs yet.</p></div></section>
+
+<section><h2>What it does</h2>
+<p><b>When:</b> every day at about 8:00 AM IST on GitHub Actions (it can start a few minutes late). It can also be run by hand on GitHub or on the Mac.</p>
+<h3>Step 1 · Make every Fulfillzy shipment exist in Shopify</h3>
+<ol>
+<li>Logs in to Fulfillzy and reads the order list for the last ~10 days.</li>
+<li>For every order that has an AWB (cancelled ones are skipped):
+<ul class="doc">
+<li><b>Unfulfilled in Shopify</b> → creates the fulfillment with carrier <code>PURPLEDRONE</code> and the Fulfillzy tracking link, and emails the customer.</li>
+<li><b>Fulfilled under another carrier</b> (e.g. Delhivery, after a manual entry) → switches it to <code>PURPLEDRONE</code> and the Fulfillzy link. The customer is emailed only if the parcel is still on its way.</li>
+<li><b>Fulfilled with no tracking</b> → adds the AWB to that fulfillment.</li>
+<li><b>Anything unclear</b> (second package of an already-fulfilled order, a different AWB already in Shopify, order not found or cancelled) → changes nothing and lists it under “Check by hand”.</li>
+</ul></li>
+</ol>
+<h3>Step 2 · Delivery status sync</h3>
+<ol>
+<li>Takes every Shopify fulfillment from the last 30 days that is not yet Delivered.</li>
+<li>Looks up each AWB on Fulfillzy's tracking and maps the courier status (table below).</li>
+<li>Writes the Shopify delivery status only when it has changed, using the courier's real scan time. Re-running is always safe.</li>
+<li>Multi-box orders are updated only when every box shows the same status.</li>
+</ol>
+</section>
+
+<section><h2>Status mapping</h2><div class="table-wrap"><table><thead><tr><th>Fulfillzy status</th><th>Code</th><th>What happens in Shopify</th></tr></thead><tbody><tr><td>Confirmation</td><td><code>O-CONFIRMED</code></td><td>No change</td></tr><tr><td>Order updated</td><td><code>O-ORDERUPDATED</code></td><td>No change</td></tr><tr><td>Softdata uploaded to courier</td><td><code>O-TRKID-GENERATED</code></td><td>No change</td></tr><tr><td>Manifested</td><td><code>MANIFESTED</code></td><td>No change</td></tr><tr><td>Waiting for pickup</td><td><code>O-WAITING-FOR-PICKUP</code></td><td>No change</td></tr><tr><td>Out For Pickup</td><td><code>O-OUT-FOR-PICKUP</code></td><td>Ready for pickup</td></tr><tr><td>Pickup failed</td><td><code>O-PICKUP-FAILED</code></td><td>No change, flagged as needs attention</td></tr><tr><td>Picked Up</td><td><code>O-PICKEDUP</code></td><td>In transit</td></tr><tr><td>Intransit</td><td><code>O-INTRANSIT</code></td><td>In transit</td></tr><tr><td>Out For Delivery</td><td><code>O-OUTFORDELIVERY</code></td><td>Out for delivery</td></tr><tr><td>Undelivered</td><td><code>UNDELIVERED</code></td><td>Failed delivery</td></tr><tr><td>Delivered</td><td><code>O-DELIVERED</code></td><td>Delivered</td></tr><tr><td>RTO initiated</td><td><code>RTO</code></td><td>Failed delivery</td></tr><tr><td>RTO in transit</td><td><code>RTO-INTRANSIT</code></td><td>Add order tag &quot;Returning to Sender&quot; (status unchanged)</td></tr><tr><td>RTO delivered</td><td><code>RTO-DELIVERED</code></td><td>Add order tag &quot;Returned to Sender&quot; (status unchanged)</td></tr><tr><td>SMS notification</td><td><code>SMS-NOTIFICATION</code></td><td>No change</td></tr></tbody></table></div>
+<p class="muted">Any Fulfillzy status not in this table changes nothing and is listed under “Need a look” until it's added.</p></section>
+
+<section><h2>Rules it always follows</h2><ul class="doc">
+<li>Only writes these Shopify statuses: Ready for pickup, In transit, Out for delivery, Attempted delivery, Failed delivery, Delivered.</li>
+<li>Never touches an order Shopify already shows as Delivered, and never changes payment status.</li>
+<li>Checks that Fulfillzy's order number matches the Shopify order before changing anything.</li>
+<li>Returns (RTO) are marked with order tags, because Shopify has no “Returning to sender” status.</li>
+<li>One failing order never stops the run; it's listed here instead.</li>
+</ul></section>
+
+<section><h2>If something needs a look</h2><ul class="doc">
+<li><b>New Fulfillzy status:</b> add it to <code>mapping.json</code> in the GitHub repo; it's picked up on the next run.</li>
+<li><b>Adding an AWB by hand in Shopify:</b> pick carrier <b>Other</b>, name <code>PURPLEDRONE</code>, URL <code>https://fulfillzy.com/tracking/&lt;AWB&gt;</code>. Step 1 also corrects this the next morning.</li>
+<li><b>Second package (“_1”) on an already-fulfilled order:</b> add the extra AWB to the order by hand.</li>
+<li><b>Different AWB in Shopify vs Fulfillzy:</b> check which one is right on Fulfillzy and fix the tracking in Shopify.</li>
+</ul></section>
+
+<footer>Page updated 2026-12-11 13:03 IST · order numbers only, no tracking numbers or customer details are published here.</footer>
+</main></body></html>
